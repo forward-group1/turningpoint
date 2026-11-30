@@ -156,19 +156,15 @@ function isValidTaiwanPhone(phoneStr) {
 function showFieldError(element, message) {
     if (!element) return;
 
-    // 1. 平滑捲動至該欄位，並置中顯示
     element.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
-    // 如果是可聚焦的元素，進行聚焦
     try {
         element.focus();
     } catch (e) {}
 
-    // 2. 移除畫面上可能殘留的舊提示泡泡
     const existingTooltip = document.getElementById('customFormTooltip');
     if (existingTooltip) existingTooltip.remove();
 
-    // 3. 建立精緻的提示氣泡 DOM
     const tooltip = document.createElement('div');
     tooltip.id = 'customFormTooltip';
     tooltip.innerHTML = `
@@ -178,7 +174,6 @@ function showFieldError(element, message) {
         </div>
     `;
 
-    // 設定氣泡樣式（高質感橘色警告風格、陰影、置頂動畫）
     Object.assign(tooltip.style, {
         position: 'fixed',
         top: '20px',
@@ -202,19 +197,16 @@ function showFieldError(element, message) {
 
     document.body.appendChild(tooltip);
 
-    // 觸發進場動畫
     requestAnimationFrame(() => {
         tooltip.style.opacity = '1';
         tooltip.style.transform = 'translateX(-50%) translateY(0)';
     });
 
-    // 4. 替該欄位加上柔和且不刺眼的琥珀色高亮效果
     const originalBorder = element.style.border;
     const originalBoxShadow = element.style.boxShadow;
     element.style.border = '2px solid #e28743';
     element.style.boxShadow = '0 0 8px rgba(226, 135, 67, 0.35)';
 
-    // 3.5秒後自動淡出移除氣泡與高亮
     setTimeout(() => {
         tooltip.style.opacity = '0';
         tooltip.style.transform = 'translateX(-50%) translateY(-20px)';
@@ -234,37 +226,32 @@ function initFormSubmit() {
     form.addEventListener('submit', function(e) {
         e.preventDefault();
 
-        // 1. 公司名稱驗證
         const companyNameInput = document.getElementById('companyName');
         if (!companyNameInput || !companyNameInput.value.trim()) {
             showFieldError(companyNameInput, '請填寫公司名稱！');
             return;
         }
 
-        // 2. 產業類別驗證
         const industryInput = document.getElementById('industry');
         if (!industryInput || !industryInput.value.trim()) {
             showFieldError(industryInput, '請填寫貴公司的產業類別！');
             return;
         }
 
-        // 3. 承辦姓名驗證
         const userNameInput = document.getElementById('userName');
         if (!userNameInput || !userNameInput.value.trim()) {
             showFieldError(userNameInput, '請填寫承辦姓名！');
             return;
         }
 
-        // 4. 職稱驗證
         const jobTitleSelect = document.getElementById('jobTitle');
         if (!jobTitleSelect || !jobTitleSelect.value) {
             showFieldError(jobTitleSelect, '請選擇職稱！');
             return;
         }
 
-        // 5. 聯絡電話驗證
         const phoneInput = document.getElementById('phone');
-        const phoneValue = phoneInput ? phoneInput.value.trim() : '';
+        const phoneValue = phoneInput ? String(phoneInput.value).trim() : '';
         if (!phoneInput || !phoneValue) {
             showFieldError(phoneInput, '請填寫聯絡電話！');
             return;
@@ -273,9 +260,8 @@ function initFormSubmit() {
             return;
         }
 
-        // 6. 電子郵件驗證
         const emailInput = document.getElementById('email');
-        const emailValue = emailInput ? emailInput.value.trim() : '';
+        const emailValue = emailInput ? String(emailInput.value).trim() : '';
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!emailInput || !emailValue) {
             showFieldError(emailInput, '請填寫電子郵件！');
@@ -285,7 +271,6 @@ function initFormSubmit() {
             return;
         }
 
-        // 7. 公司規模驗證 (單選)
         const companySizeSelected = document.querySelector('input[name="companySize"]:checked');
         if (!companySizeSelected) {
             const firstRadio = document.querySelector('input[name="companySize"]');
@@ -293,7 +278,6 @@ function initFormSubmit() {
             return;
         }
 
-        // 8. 主要需求驗證 (複選：mainNeeds)
         const selectedMainNeeds = Array.from(document.querySelectorAll('input[name="mainNeeds"]:checked')).map(cb => {
             if (cb.value === '其他') {
                 const otherNeedTextElem = document.getElementById('otherNeedText');
@@ -308,7 +292,6 @@ function initFormSubmit() {
             return;
         }
 
-        // 9. 希望協助解決的問題驗證 (四格卡片複選：helpIssues)
         const selectedHelpIssues = Array.from(document.querySelectorAll('input[name="helpIssues"]:checked')).map(cb => cb.value);
         if (selectedHelpIssues.length === 0) {
             const firstIssue = document.querySelector('input[name="helpIssues"]');
@@ -316,7 +299,6 @@ function initFormSubmit() {
             return;
         }
 
-        // 11. 需求急迫程度驗證 (單選：urgency)
         const urgencySelected = document.querySelector('input[name="urgency"]:checked');
         if (!urgencySelected) {
             const firstUrgency = document.querySelector('input[name="urgency"]');
@@ -324,7 +306,6 @@ function initFormSubmit() {
             return;
         }
 
-        // 14. 期望諮詢日期與時間驗證 (時段一、二、三)
         const bookingDate1 = document.getElementById('bookingDate1');
         const bookingTime1 = document.getElementById('bookingTime1');
         if (!validateBookingDate(bookingDate1, '時段一')) return;
@@ -349,14 +330,12 @@ function initFormSubmit() {
             return;
         }
 
-        // 同意條款勾選驗證
         const consentCheckbox = document.getElementById('consent');
         if (consentCheckbox && !consentCheckbox.checked) {
             showFieldError(consentCheckbox, '請勾選同意個人資料保護條款以繼續提交！');
             return;
         }
 
-        // 鎖定送出按鈕
         const submitBtn = document.getElementById('submitBtn');
         if (submitBtn) {
             submitBtn.disabled = true;
