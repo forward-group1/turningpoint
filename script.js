@@ -1,4 +1,4 @@
-const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwHmOcsAtaL-N9PSpLkqAWtGPWGYo9szxhrjHbu-mh-BLweMB60PCsBAry5UlqjLnY7Kg/exec';
+const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw7OBrERV77vkaaMubbpDcb4pCsCb63Y8esn0req0XlHnAYhxvHsDGzhWH3mInPQTg3/exec';
 const LIFF_ID = '2011796780-42NFl2WH'; 
 const OFFICIAL_LINE_URL = 'https://line.me/R/ti/p/@885xpnyp'; // 官方 LINE 深層跳轉連結
 
