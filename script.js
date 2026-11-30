@@ -1,5 +1,5 @@
 const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw7OBrERV77vkaaMubbpDcb4pCsCb63Y8esn0req0XlHnAYhxvHsDGzhWH3mInPQTg3/exec';
-const LIFF_ID = '2011796780-42NFl2WH'; 
+const LIFF_ID = '2011796780-42NFl2WH';
 const OFFICIAL_LINE_URL = 'https://line.me/R/ti/p/@885xpnyp'; // 官方 LINE 深層跳轉連結
 
 let currentCreatedRowId = null;
@@ -51,6 +51,9 @@ document.addEventListener('DOMContentLoaded', async function() {
             const bindBtn = document.getElementById('lineBindBtn');
             if (bindBtn) {
                 bindBtn.removeAttribute('href');
+                bindBtn.style.pointerEvents = 'none';
+                bindBtn.style.opacity = '0.85';
+                bindBtn.innerHTML = '⏳ 綁定處理中，請稍候...';
                 bindBtn.onclick = function(evt) {
                     evt.preventDefault();
                     handleLineBindingProcess(bindBtn, currentCreatedRowId);
@@ -97,7 +100,7 @@ function setupDatePickerPicker() {
    ---------------------------------------------------- */
 function validateBookingDate(dateInput, slotName) {
     if (!dateInput) return false;
-    
+
     const rawVal = dateInput.value;
     if (!rawVal) {
         showFieldError(dateInput, `請選擇${slotName}的預約日期！`);
@@ -155,7 +158,7 @@ function showFieldError(element, message) {
 
     // 1. 平滑捲動至該欄位，並置中顯示
     element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    
+
     // 如果是可聚焦的元素，進行聚焦
     try {
         element.focus();
@@ -174,7 +177,7 @@ function showFieldError(element, message) {
             <span>${message}</span>
         </div>
     `;
-    
+
     // 設定氣泡樣式（高質感橘色警告風格、陰影、置頂動畫）
     Object.assign(tooltip.style, {
         position: 'fixed',
@@ -379,8 +382,8 @@ function initFormSubmit() {
             email: emailValue,
             industry: industryInput?.value || '',
             companySize: document.querySelector('input[name="companySize"]:checked')?.value || '',
-            mainNeeds: selectedMainNeeds.join(', '), 
-            issues: selectedHelpIssues.join(', '),     
+            mainNeeds: selectedMainNeeds.join(', '),
+            issues: selectedHelpIssues.join(', '),
             description: descriptionInput?.value || '',
             urgency: document.querySelector('input[name="urgency"]:checked')?.value || '',
             pastExperience: document.querySelector('input[name="pastExperience"]:checked')?.value || '',
@@ -415,7 +418,7 @@ function initFormSubmit() {
                         handleLineBindingProcess(bindBtn, currentCreatedRowId);
                     };
                 }
-                
+
                 const successModal = document.getElementById('successModal');
                 if (successModal) successModal.style.display = 'flex';
             } else {
@@ -538,6 +541,7 @@ async function executeAutoBind(rowId) {
                 redirectToOfficialLine();
             };
         }
+        alert('LINE 綁定未完成（' + (err.message || '請確認已授權 LINE 帳號') + '），您仍可點選下方按鈕前往官方 LINE。');
     } finally {
         isBindingInProgress = false;
     }
@@ -547,14 +551,18 @@ async function executeAutoBind(rowId) {
 4. 跳轉至官方 LINE 帳號
    ---------------------------------------------------- */
 function redirectToOfficialLine() {
-    if (typeof liff !== 'undefined' && liff.isInClient()) {
-        liff.openWindow({
-            url: OFFICIAL_LINE_URL,
-            external: false
-        });
-    } else {
-        window.location.href = OFFICIAL_LINE_URL;
+    try {
+        if (typeof liff !== 'undefined' && liff.isInClient() && typeof liff.openWindow === 'function') {
+            liff.openWindow({
+                url: OFFICIAL_LINE_URL,
+                external: false
+            });
+            return;
+        }
+    } catch (e) {
+        console.warn('liff.openWindow 失敗，改用一般跳轉:', e);
     }
+    window.location.href = OFFICIAL_LINE_URL;
 }
 
 function resetSubmitBtn() {
