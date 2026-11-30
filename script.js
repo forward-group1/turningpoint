@@ -15,15 +15,26 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     // 1. 綁定「其他」選項連動顯示/隱藏自訂輸入框的事件
     const otherCheckbox = document.getElementById('otherNeedCheckbox');
+    const mainNeedsSelect = document.getElementById('mainNeeds');
     const otherInputContainer = document.getElementById('otherNeedInputContainer');
-    if (otherCheckbox && otherInputContainer) {
-        otherCheckbox.addEventListener('change', function() {
-            otherInputContainer.style.display = this.checked ? 'block' : 'none';
-            if (!this.checked) {
-                const otherNeedText = document.getElementById('otherNeedText');
-                if (otherNeedText) otherNeedText.value = '';
-            }
-        });
+
+    function toggleOtherInput() {
+        if (!otherInputContainer) return;
+        const isChecked = otherCheckbox ? otherCheckbox.checked : false;
+        const isSelectOther = mainNeedsSelect ? (mainNeedsSelect.value === '其他' || mainNeedsSelect.value === '其他 (備註)') : false;
+        const show = isChecked || isSelectOther;
+        otherInputContainer.style.display = show ? 'block' : 'none';
+        if (!show) {
+            const otherNeedText = document.getElementById('otherNeedText');
+            if (otherNeedText) otherNeedText.value = '';
+        }
+    }
+
+    if (otherCheckbox) {
+        otherCheckbox.addEventListener('change', toggleOtherInput);
+    }
+    if (mainNeedsSelect) {
+        mainNeedsSelect.addEventListener('change', toggleOtherInput);
     }
 
     // 2. 初始化 LIFF SDK
@@ -69,6 +80,26 @@ document.addEventListener('DOMContentLoaded', async function() {
 });
 
 /* ----------------------------------------------------
+   輔助：取得單選或下拉選單的值（相容 radio 與 select）
+   ---------------------------------------------------- */
+function getChoiceValue(nameOrId) {
+    const selectElem = document.getElementById(nameOrId);
+    if (selectElem && selectElem.tagName === 'SELECT') {
+        return selectElem.value || '';
+    }
+    const checkedRadio = document.querySelector(`input[name="${nameOrId}"]:checked`);
+    return checkedRadio ? checkedRadio.value : '';
+}
+
+function getChoiceFirstElement(nameOrId) {
+    const selectElem = document.getElementById(nameOrId);
+    if (selectElem && selectElem.tagName === 'SELECT') {
+        return selectElem;
+    }
+    return document.querySelector(`input[name="${nameOrId}"]`);
+}
+
+/* ----------------------------------------------------
    日期選擇器初始化：跨平台強制使用 Flatpickr 月曆
    ---------------------------------------------------- */
 function setupDatePickerPicker() {
@@ -76,15 +107,15 @@ function setupDatePickerPicker() {
     tomorrow.setDate(tomorrow.getDate() + 1);
 
     const datePickerConfig = {
-        locale: 'zh_tw',            // 繁體中文
-        dateFormat: 'Y-m-d',        // 日期格式
-        minDate: tomorrow,          // 最小可選日期為「明天」
+        locale: 'zh_tw',
+        dateFormat: 'Y-m-d',
+        minDate: tomorrow,
         disable: [
             function(date) {
                 return (date.getDay() === 0 || date.getDay() === 6);
             }
         ],
-        disableMobile: true         // 強制禁止調用手機原生月曆
+        disableMobile: true
     };
 
     ['bookingDate1', 'bookingDate2', 'bookingDate3'].forEach(id => {
@@ -151,7 +182,7 @@ function isValidTaiwanPhone(phoneStr) {
 }
 
 /* ----------------------------------------------------
-   🔥 核心：自定義精準提示氣泡與滑動定位系統（柔和高質感邊框）
+   🔥 核心：自定義精準提示氣泡與滑動定位系統
    ---------------------------------------------------- */
 function showFieldError(element, message) {
     if (!element) return;
@@ -271,24 +302,35 @@ function initFormSubmit() {
             return;
         }
 
-        const companySizeSelected = document.querySelector('input[name="companySize"]:checked');
-        if (!companySizeSelected) {
-            const firstRadio = document.querySelector('input[name="companySize"]');
-            showFieldError(firstRadio, '請選擇公司規模！');
+        const companySizeValue = getChoiceValue('companySize');
+        if (!companySizeValue) {
+            showFieldError(getChoiceFirstElement('companySize'), '請選擇公司規模！');
             return;
         }
 
-        const selectedMainNeeds = Array.from(document.querySelectorAll('input[name="mainNeeds"]:checked')).map(cb => {
-            if (cb.value === '其他') {
-                const otherNeedTextElem = document.getElementById('otherNeedText');
-                const customText = otherNeedTextElem ? otherNeedTextElem.value.trim() : '';
-                return customText ? `其他：${customText}` : '其他';
+        let mainNeedsValue = '';
+        const mainNeedsSelectElem = document.getElementById('mainNeeds');
+        const otherNeedTextElem = document.getElementById('otherNeedText');
+        const customText = otherNeedTextElem ? otherNeedTextElem.value.trim() : '';
+
+        if (mainNeedsSelectElem && mainNeedsSelectElem.tagName === 'SELECT') {
+            mainNeedsValue = mainNeedsSelectElem.value || '';
+            if ((mainNeedsValue === '其他' || mainNeedsValue === '其他 (備註)') && customText) {
+                mainNeedsValue = `${mainNeedsValue}：${customText}`;
             }
-            return cb.value;
-        });
-        if (selectedMainNeeds.length === 0) {
-            const firstNeed = document.querySelector('input[name="mainNeeds"]');
-            showFieldError(firstNeed, '請至少勾選一項「8. 主要需求」！');
+        } else {
+            const selectedMainNeeds = Array.from(document.querySelectorAll('input[name="mainNeeds"]:checked')).map(cb => {
+                if (cb.value === '其他') {
+                    return customText ? `其他：${customText}` : '其他';
+                }
+                return cb.value;
+            });
+            mainNeedsValue = selectedMainNeeds.join(', ');
+        }
+
+        if (!mainNeedsValue) {
+            const firstNeed = mainNeedsSelectElem || document.querySelector('input[name="mainNeeds"]');
+            showFieldError(firstNeed, '請至少選擇一項「8. 主要需求」！');
             return;
         }
 
@@ -299,10 +341,9 @@ function initFormSubmit() {
             return;
         }
 
-        const urgencySelected = document.querySelector('input[name="urgency"]:checked');
-        if (!urgencySelected) {
-            const firstUrgency = document.querySelector('input[name="urgency"]');
-            showFieldError(firstUrgency, '請選擇需求急迫程度！');
+        const urgencyValue = getChoiceValue('urgency');
+        if (!urgencyValue) {
+            showFieldError(getChoiceFirstElement('urgency'), '請選擇需求急迫程度！');
             return;
         }
 
@@ -360,13 +401,13 @@ function initFormSubmit() {
             phone: phoneValue,
             email: emailValue,
             industry: industryInput?.value || '',
-            companySize: document.querySelector('input[name="companySize"]:checked')?.value || '',
-            mainNeeds: selectedMainNeeds.join(', '),
+            companySize: companySizeValue,
+            mainNeeds: mainNeedsValue,
             issues: selectedHelpIssues.join(', '),
             description: descriptionInput?.value || '',
-            urgency: document.querySelector('input[name="urgency"]:checked')?.value || '',
-            pastExperience: document.querySelector('input[name="pastExperience"]:checked')?.value || '',
-            externalConsultant: document.querySelector('input[name="externalConsultant"]:checked')?.value || '',
+            urgency: urgencyValue,
+            pastExperience: getChoiceValue('pastExperience'),
+            externalConsultant: getChoiceValue('externalConsultant'),
             booking1: getBookingStr('bookingDate1', 'bookingTime1'),
             booking2: getBookingStr('bookingDate2', 'bookingTime2'),
             booking3: getBookingStr('bookingDate3', 'bookingTime3')
