@@ -356,6 +356,7 @@ function initFormSubmit() {
             return (d && t) ? `${d} ${t}` : '';
         };
 
+        const descriptionInput = document.getElementById('description');
         const formData = {
             action: 'submitForm',
             companyName: companyNameInput?.value || '',
