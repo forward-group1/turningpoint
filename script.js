@@ -1,9 +1,10 @@
-const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycby8NlePGVKzMRI3enrV8fI8xndRowhWXUBY5nMrHkTPQXH0AK2N4KIssQMtyM0N0envkg/exec';
+const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwHmOcsAtaL-N9PSpLkqAWtGPWGYo9szxhrjHbu-mh-BLweMB60PCsBAry5UlqjLnY7Kg/exec';
 const LIFF_ID = '2011796780-42NFl2WH'; 
 const OFFICIAL_LINE_URL = 'https://line.me/R/ti/p/@885xpnyp'; // 官方 LINE 深層跳轉連結
 
 let currentCreatedRowId = null;
 let isBoundSuccess = false;
+let isBindingInProgress = false;
 
 // 判斷是否為 iOS 裝置 (iPhone / iPad)
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
@@ -19,32 +20,43 @@ document.addEventListener('DOMContentLoaded', async function() {
         otherCheckbox.addEventListener('change', function() {
             otherInputContainer.style.display = this.checked ? 'block' : 'none';
             if (!this.checked) {
-                document.getElementById('otherNeedText').value = '';
+                const otherNeedText = document.getElementById('otherNeedText');
+                if (otherNeedText) otherNeedText.value = '';
             }
         });
     }
 
     // 2. 初始化 LIFF SDK
+    let liffReady = false;
     if (typeof liff !== 'undefined') {
         try {
             await liff.init({ liffId: LIFF_ID });
+            liffReady = true;
             console.log('LIFF 初始化完成');
         } catch (err) {
             console.error('LIFF Init error:', err);
         }
     }
 
-    // 3. 檢查 URL 是否帶有 iOS 跳轉回來的 bindRowId 參數
+    // 3. 檢查 URL 是否帶有跳轉回來的 bindRowId 參數或暫存單號
     const urlParams = new URLSearchParams(window.location.search);
     const pendingRowId = urlParams.get('bindRowId') || localStorage.getItem('pending_bind_row_id');
 
-    // 若帶有單號且已經是登入狀態（或剛授權回來）
-    if (pendingRowId && typeof liff !== 'undefined') {
+    if (pendingRowId && liffReady) {
         if (liff.isLoggedIn() || urlParams.has('code')) {
             currentCreatedRowId = pendingRowId;
             const successModal = document.getElementById('successModal');
             if (successModal) successModal.style.display = 'flex';
-            
+
+            const bindBtn = document.getElementById('lineBindBtn');
+            if (bindBtn) {
+                bindBtn.removeAttribute('href');
+                bindBtn.onclick = function(evt) {
+                    evt.preventDefault();
+                    handleLineBindingProcess(bindBtn, currentCreatedRowId);
+                };
+            }
+
             // 自動背景執行綁定寫入並發送推播
             await executeAutoBind(pendingRowId);
         }
@@ -196,8 +208,8 @@ function showFieldError(element, message) {
     // 4. 替該欄位加上柔和且不刺眼的琥珀色高亮效果
     const originalBorder = element.style.border;
     const originalBoxShadow = element.style.boxShadow;
-    element.style.border = '2px solid #e28743'; // 柔和的橘棕色
-    element.style.boxShadow = '0 0 8px rgba(226, 135, 67, 0.35)'; // 溫和的光暈
+    element.style.border = '2px solid #e28743';
+    element.style.boxShadow = '0 0 8px rgba(226, 135, 67, 0.35)';
 
     // 3.5秒後自動淡出移除氣泡與高亮
     setTimeout(() => {
@@ -208,8 +220,9 @@ function showFieldError(element, message) {
         element.style.boxShadow = originalBoxShadow;
     }, 3500);
 }
+
 /* ----------------------------------------------------
-   1. 表單提交處理
+1. 表單提交處理
    ---------------------------------------------------- */
 function initFormSubmit() {
     const form = document.getElementById('consultForm');
@@ -280,7 +293,8 @@ function initFormSubmit() {
         // 8. 主要需求驗證 (複選：mainNeeds)
         const selectedMainNeeds = Array.from(document.querySelectorAll('input[name="mainNeeds"]:checked')).map(cb => {
             if (cb.value === '其他') {
-                const customText = document.getElementById('otherNeedText').value.trim();
+                const otherNeedTextElem = document.getElementById('otherNeedText');
+                const customText = otherNeedTextElem ? otherNeedTextElem.value.trim() : '';
                 return customText ? `其他：${customText}` : '其他';
             }
             return cb.value;
@@ -298,7 +312,6 @@ function initFormSubmit() {
             showFieldError(firstIssue, '請至少選擇一項「9. 希望協助解決的問題」！');
             return;
         }
-
 
         // 11. 需求急迫程度驗證 (單選：urgency)
         const urgencySelected = document.querySelector('input[name="urgency"]:checked');
@@ -386,6 +399,7 @@ function initFormSubmit() {
         .then(data => {
             if (data.result === 'success') {
                 currentCreatedRowId = data.rowId;
+                isBoundSuccess = false;
                 localStorage.setItem('pending_bind_row_id', currentCreatedRowId);
 
                 const bindBtn = document.getElementById('lineBindBtn');
@@ -418,7 +432,7 @@ function initFormSubmit() {
 }
 
 /* ----------------------------------------------------
-   2. 綁定處理邏輯 (含好友狀態檢查與強效提示)
+2. 綁定處理邏輯
    ---------------------------------------------------- */
 async function handleLineBindingProcess(btnElem, rowId) {
     if (!rowId) {
@@ -427,17 +441,21 @@ async function handleLineBindingProcess(btnElem, rowId) {
     }
 
     if (isBoundSuccess) {
-        window.location.href = OFFICIAL_LINE_URL;
+        redirectToOfficialLine();
         return;
     }
 
-    btnElem.style.pointerEvents = 'none';
-    btnElem.style.opacity = '0.85';
-    btnElem.innerHTML = '⏳ 綁定處理中，請稍候...';
+    if (isBindingInProgress) return;
+
+    if (btnElem) {
+        btnElem.style.pointerEvents = 'none';
+        btnElem.style.opacity = '0.85';
+        btnElem.innerHTML = '⏳ 綁定處理中，請稍候...';
+    }
 
     if (typeof liff !== 'undefined') {
         const cleanUrl = window.location.origin + window.location.pathname;
-        const redirectTarget = `${cleanUrl}?bindRowId=${rowId}`;
+        const redirectTarget = `${cleanUrl}?bindRowId=${encodeURIComponent(rowId)}`;
 
         if (!liff.isLoggedIn()) {
             liff.login({
@@ -447,38 +465,39 @@ async function handleLineBindingProcess(btnElem, rowId) {
             return;
         }
 
-        try {
-            const friendship = await liff.getFriendship();
-            if (!friendship.friendFlag) {
-                liff.login({
-                    redirectUri: redirectTarget,
-                    botPrompt: 'aggressive'
-                });
-                return;
-            }
-        } catch (fErr) {
-            console.warn('無法取得好友狀態，繼續執行綁定:', fErr);
-        }
-
         await executeAutoBind(rowId);
     } else {
-        alert('LINE SDK 載入失敗');
+        alert('LINE SDK 載入失敗，請重新整理頁面');
+        if (btnElem) {
+            btnElem.style.pointerEvents = 'auto';
+            btnElem.style.opacity = '1';
+            btnElem.innerHTML = '點此綁定 LINE 接收通知';
+        }
     }
 }
 
 /* ----------------------------------------------------
-   3. 背景發送 POST 給 GAS (寫入名稱、User ID + 發推播)
+3. 背景發送 POST 給 GAS (寫入名稱、User ID + 發推播)
    ---------------------------------------------------- */
 async function executeAutoBind(rowId) {
+    if (isBindingInProgress) return;
+    isBindingInProgress = true;
+
     const bindBtn = document.getElementById('lineBindBtn');
     try {
+        if (!liff.isLoggedIn()) {
+            throw new Error('尚未完成 LINE 登入授權');
+        }
+
         const profile = await liff.getProfile();
         const userId = profile.userId;
         const displayName = profile.displayName || '';
 
-        if (!userId) throw new Error('無法取得 LINE User ID');
+        if (!userId) {
+            throw new Error('無法取得 LINE User ID');
+        }
 
-        await fetch(GAS_WEB_APP_URL, {
+        const response = await fetch(GAS_WEB_APP_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify({
@@ -489,6 +508,11 @@ async function executeAutoBind(rowId) {
             })
         });
 
+        const resultData = await response.json();
+        if (!resultData || resultData.result !== 'success') {
+            throw new Error(resultData?.error || '後端寫入 LINE 綁定失敗');
+        }
+
         localStorage.removeItem('pending_bind_row_id');
         isBoundSuccess = true;
 
@@ -497,25 +521,39 @@ async function executeAutoBind(rowId) {
             bindBtn.style.opacity = '1';
             bindBtn.style.backgroundColor = '#00B900';
             bindBtn.innerHTML = '✅ 綁定成功！點此前往官方 LINE';
-            
             bindBtn.onclick = function(e) {
                 e.preventDefault();
-                window.location.href = OFFICIAL_LINE_URL;
+                redirectToOfficialLine();
             };
         }
     } catch (err) {
         console.error('背景綁定失敗:', err);
-        localStorage.removeItem('pending_bind_row_id');
-        isBoundSuccess = true;
         if (bindBtn) {
             bindBtn.style.pointerEvents = 'auto';
             bindBtn.style.opacity = '1';
+            bindBtn.style.backgroundColor = '#06C755';
             bindBtn.innerHTML = '點此前往官方 LINE';
             bindBtn.onclick = function(e) {
                 e.preventDefault();
-                window.location.href = OFFICIAL_LINE_URL;
+                redirectToOfficialLine();
             };
         }
+    } finally {
+        isBindingInProgress = false;
+    }
+}
+
+/* ----------------------------------------------------
+4. 跳轉至官方 LINE 帳號
+   ---------------------------------------------------- */
+function redirectToOfficialLine() {
+    if (typeof liff !== 'undefined' && liff.isInClient()) {
+        liff.openWindow({
+            url: OFFICIAL_LINE_URL,
+            external: false
+        });
+    } else {
+        window.location.href = OFFICIAL_LINE_URL;
     }
 }
 
